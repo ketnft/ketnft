@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meowket – NFT на TON</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js"></script>
+<style>
+:root{--bg:#121212;--card:#1c1c1e;--ink:#f2f2f4;--muted:#8d8d96;--accent:#2f9bff;--line:#2c2c30;--ok:#3fd69b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.logo{font-size:1.6rem;font-weight:800;letter-spacing:-.02em}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font:inherit;font-weight:700;color:var(--ink);background:transparent;border:1.5px solid var(--line);border-radius:999px;padding:9px 16px;cursor:pointer}
+.pill[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.banners{display:flex;gap:14px;overflow-x:auto;margin:22px 0}
+.ban{flex:0 0 260px;border-radius:20px;padding:18px;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end}
+.ban b{font-size:1.15rem}.ban span{opacity:.8;font-size:.9rem}
+h2{font-size:1.6rem;margin:24px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.card{background:var(--card);border-radius:18px;overflow:hidden}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#2a2a2e}
+.meta{padding:10px 12px 12px}
+.coll{color:var(--muted);font-size:.82rem}
+.name{font-weight:700;margin:2px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.price{color:var(--ok);font-weight:800}
+.search{display:flex;gap:8px;margin:12px 0}
+input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px}
+.msg{color:var(--muted);padding:26px 0}
+.note{color:var(--muted);font-size:.9rem;border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">meowket</div>
+  <nav>
+    <button class="pill" id="tMine" aria-selected="true">Мои NFT</button>
+    <button class="pill" id="tColl" aria-selected="false">Коллекции</button>
+  </nav>
+  <div id="connect"></div>
+</header>
+
+<div class="banners">
+  <div class="ban" style="background:#16335c"><b>Торговая комиссия 5%</b><span>Только с проданных NFT</span></div>
+  <div class="ban" style="background:#3b2a63"><b>Подарки Telegram</b><span>Показываем из твоего кошелька</span></div>
+  <div class="ban" style="background:#5a3a14"><b>Любая коллекция TON</b><span>Вставь адрес и смотри</span></div>
+</div>
+
+<div id="view"></div>
+<div class="note">Сейчас: вход через кошелёк и просмотр настоящих NFT. Покупка и продажа появятся после контрактов продажи, их надо проверить в testnet.</div>
+</div>
+
+<script>
+var tc=new TON_CONNECT_UI.TonConnectUI({manifestUrl:location.origin+"/tonconnect-manifest.json",buttonRootId:"connect"});
+var tab="mine", API="https://tonapi.io/v2/";
+var HIDE=/username/i; // без Telegram Usernames
+
+function img(n){
+  var p=(n.previews||[]).find(function(x){return x.resolution==="500x500"})||(n.previews||[])[0];
+  return p?p.url:(n.metadata&&n.metadata.image)||"";
+}
+function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML}
+function cards(items){
+  items=items.filter(function(n){return !(n.collection&&HIDE.test(n.collection.name||""))&&!(n.metadata&&HIDE.test(n.metadata.name||"")&&/^@/.test(n.metadata.name||""))});
+  if(!items.length)return '<div class="msg">NFT не найдены.</div>';
+  return '<div class="grid">'+items.map(function(n){
+    var m=n.metadata||{},c=n.collection||{};
+    var sale=n.sale&&n.sale.price?'<div class="price">'+(n.sale.price.value/1e9)+' TON</div>':"";
+    return '<div class="card"><img loading="lazy" alt="" src="'+esc(img(n))+'"><div class="meta"><div class="coll">'+esc(c.name||"")+'</div><div class="name">'+esc(m.name||"NFT")+'</div>'+sale+'</div></div>';
+  }).join("")+'</div>';
+}
+function get(u){return fetch(API+u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+
+function show(){
+  var v=document.getElementById("view");
+  document.getElementById("tMine").setAttribute("aria-selected",tab==="mine");
+  document.getElementById("tColl").setAttribute("aria-selected",tab==="coll");
+  if(tab==="mine"){
+    var w=tc.wallet;
+    if(!w){v.innerHTML='<h2>Мои NFT</h2><div class="msg">Подключи кошелёк кнопкой справа, и здесь появятся твои NFT.</div>';return}
+    v.innerHTML='<h2>Мои NFT</h2><div class="msg">Загрузка…</div>';
+    get("accounts/"+w.account.address+"/nfts?limit=100&indirect_ownership=false")
+      .then(function(d){v.innerHTML='<h2>Мои NFT</h2>'+cards(d.nft_items||[])})
+      .catch(function(e){v.innerHTML='<h2>Мои NFT</h2><div class="msg">Не удалось загрузить ('+esc(e.message)+'). Подожди секунду и обнови страницу.</div>'});
+  }else{
+    v.innerHTML='<h2>Коллекции</h2><form class="search" id="f"><input id="ca" placeholder="Адрес коллекции (EQ…)" aria-label="Адрес коллекции"><button class="pill" type="submit">Открыть</button></form><div id="res"></div>';
+    document.getElementById("f").onsubmit=function(e){
+      e.preventDefault();
+      var a=document.getElementById("ca").value.trim(),r=document.getElementById("res");
+      if(!a){r.innerHTML='<div class="msg">Вставь адрес коллекции.</div>';return}
+      r.innerHTML='<div class="msg">Загрузка…</div>';
+      get("nfts/collections/"+encodeURIComponent(a)+"/items?limit=60")
+        .then(function(d){r.innerHTML=cards(d.nft_items||[])})
+        .catch(function(e){r.innerHTML='<div class="msg">Коллекция не найдена ('+esc(e.message)+').</div>'});
+    };
+  }
+}
+document.getElementById("tMine").onclick=function(){tab="mine";show()};
+document.getElementById("tColl").onclick=function(){tab="coll";show()};
+tc.onStatusChange(function(){if(tab==="mine")show()});
+show();
+</script>
+</body>
+</html>
